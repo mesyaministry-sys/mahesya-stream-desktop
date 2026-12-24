@@ -1,0 +1,40 @@
+name: Build Mahesya Stream Desktop (.exe)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Extract Mahesya Stream Desktop ZIP (if uploaded as ZIP)
+        shell: pwsh
+        run: |
+          $zips = Get-ChildItem -Filter "Mahesya-Stream-Desktop*.zip"
+          if ($zips.Count -gt 0) {
+            Expand-Archive -Path $zips[0].FullName -DestinationPath . -Force
+          }
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        working-directory: Mahesya-Stream-Desktop
+        run: npm install
+
+      - name: Build Windows Installer & Portable EXE
+        working-directory: Mahesya-Stream-Desktop
+        run: npm run build:win
+
+      - name: Upload Windows EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mahesya-Stream-Desktop-Windows-EXE
+          path: Mahesya-Stream-Desktop/dist/*.exe

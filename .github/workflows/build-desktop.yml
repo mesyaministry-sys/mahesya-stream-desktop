@@ -1,4 +1,4 @@
-name: Build Mahesya Stream Desktop (.exe)
+name: Build Mahesya Stream Desktop (Windows, macOS & Linux)
 
 on:
   push:
@@ -12,11 +12,13 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v4
 
-      - name: Extract Mahesya Stream Desktop ZIP (if uploaded as ZIP)
+      - name: Extract Latest Mahesya Stream Desktop ZIP (if present)
         shell: pwsh
         run: |
-          $zips = Get-ChildItem -Filter "Mahesya-Stream-Desktop*.zip"
+          $zips = Get-ChildItem -Filter "Mahesya-Stream-Desktop*.zip" | Sort-Object Name -Descending
           if ($zips.Count -gt 0) {
+            Write-Host "Extracting $($zips[0].Name)..."
+            if (Test-Path "Mahesya-Stream-Desktop") { Remove-Item -Recurse -Force "Mahesya-Stream-Desktop" }
             Expand-Archive -Path $zips[0].FullName -DestinationPath . -Force
           }
 
@@ -29,12 +31,95 @@ jobs:
         working-directory: Mahesya-Stream-Desktop
         run: npm install
 
-      - name: Build Windows Installer & Portable EXE
+      - name: Build Windows mahesya-stream-desktop.exe
         working-directory: Mahesya-Stream-Desktop
         run: npm run build:win
 
-      - name: Upload Windows EXE Artifacts
+      - name: Verify mahesya-stream-desktop.exe
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "Mahesya-Stream-Desktop/dist" -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "No .exe built in dist!" }
+          Copy-Item -Path $exe.FullName -Destination "mahesya-stream-desktop.exe" -Force
+          Get-Item "mahesya-stream-desktop.exe" | Format-List Name, Length
+
+      - name: Upload mahesya-stream-desktop.exe Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mahesya-Stream-Desktop-Windows-EXE
-          path: Mahesya-Stream-Desktop/dist/*.exe
+          name: mahesya-stream-desktop
+          path: mahesya-stream-desktop.exe
+          retention-days: 30
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Extract Latest Mahesya Stream Desktop ZIP (if present)
+        shell: bash
+        run: |
+          ZIP_FILE=$(ls -1v Mahesya-Stream-Desktop*.zip 2>/dev/null | tail -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Extracting $ZIP_FILE..."
+            rm -rf Mahesya-Stream-Desktop
+            unzip -qo "$ZIP_FILE" -d .
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        working-directory: Mahesya-Stream-Desktop
+        run: npm install
+
+      - name: Build macOS DMG
+        working-directory: Mahesya-Stream-Desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build:mac
+
+      - name: Upload macOS DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahesya-stream-desktop-mac
+          path: Mahesya-Stream-Desktop/dist/*.dmg
+          retention-days: 30
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Extract Latest Mahesya Stream Desktop ZIP (if present)
+        shell: bash
+        run: |
+          ZIP_FILE=$(ls -1v Mahesya-Stream-Desktop*.zip 2>/dev/null | tail -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Extracting $ZIP_FILE..."
+            rm -rf Mahesya-Stream-Desktop
+            unzip -qo "$ZIP_FILE" -d .
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        working-directory: Mahesya-Stream-Desktop
+        run: npm install
+
+      - name: Build Linux AppImage
+        working-directory: Mahesya-Stream-Desktop
+        run: npm run build:linux
+
+      - name: Upload Linux AppImage Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahesya-stream-desktop-linux
+          path: Mahesya-Stream-Desktop/dist/*.AppImage
+          retention-days: 30
